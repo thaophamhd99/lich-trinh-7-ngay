@@ -1,0 +1,1160 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lập Lịch Trình Thông Minh 7 Ngày</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Tùy chỉnh thanh cuộn cho bảng thời khóa biểu */
+        .timetable-scroll::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        .timetable-scroll::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 8px;
+        }
+        .timetable-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 8px;
+        }
+        .timetable-scroll::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        
+        /* Hiệu ứng sóng âm khi ghi âm */
+        @keyframes pulse-ring {
+            0% { transform: scale(0.8); opacity: 0.8; }
+            100% { transform: scale(1.6); opacity: 0; }
+        }
+        .recording-pulse::before {
+            content: '';
+            position: absolute;
+            inset: -4px;
+            border-radius: 9999px;
+            background-color: #ef4444;
+            z-index: -1;
+            animation: pulse-ring 1.5s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-blue-500 flex items-center justify-center text-white shadow-md">
+                    <i class="fa-regular fa-calendar-check text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">Lịch Trình AI 7 Ngày</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">Nói hoặc gõ tự nhiên • Tự động sắp xếp khung 24h</p>
+                </div>
+            </div>
+
+            <!-- Action Toolbar -->
+            <div class="flex items-center gap-2 flex-wrap">
+                <!-- Toggle 24h / Active hours -->
+                <div class="bg-slate-100 p-1 rounded-xl flex items-center text-xs font-medium border border-slate-200">
+                    <button id="btnViewActive" onclick="setViewMode('active')" class="px-2.5 py-1.5 rounded-lg bg-white text-indigo-600 shadow-sm transition">
+                        06:00 - 23:00
+                    </button>
+                    <button id="btnViewFull" onclick="setViewMode('full')" class="px-2.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition">
+                        Toàn bộ 24h
+                    </button>
+                </div>
+
+                <button onclick="openEventModal()" class="px-3 py-2 rounded-xl bg-indigo-50 text-indigo-600 hover:bg-indigo-100 text-xs sm:text-sm font-medium transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-plus"></i>
+                    <span class="hidden md:inline">Thêm thủ công</span>
+                </button>
+
+                <button onclick="copyScheduleSummary()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 text-xs sm:text-sm font-medium transition flex items-center gap-1.5" title="Sao chép tóm tắt lịch trình">
+                    <i class="fa-regular fa-copy"></i>
+                    <span class="hidden md:inline">Xuất lịch</span>
+                </button>
+
+                <button onclick="confirmClearAll()" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 text-xs sm:text-sm font-medium transition flex items-center gap-1.5" title="Xóa toàn bộ lịch">
+                    <i class="fa-regular fa-trash-can"></i>
+                    <span class="hidden md:inline">Xóa hết</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col gap-5">
+        
+        <!-- Smart AI Input Section -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                <label for="aiPromptInput" class="text-sm font-semibold text-slate-800 flex items-center gap-2">
+                    <span class="w-6 h-6 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center text-xs">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    </span>
+                    Nhập lịch trình bằng giọng nói hoặc văn bản tự nhiên
+                </label>
+                <div class="flex items-center gap-2">
+                    <span id="todayContextBadge" class="text-xs bg-slate-100 text-slate-600 px-2.5 py-1 rounded-lg font-medium"></span>
+                    <button onclick="fillSamplePrompt()" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium underline underline-offset-2">
+                        Thử câu mẫu
+                    </button>
+                </div>
+            </div>
+
+            <div class="relative flex flex-col sm:flex-row gap-3">
+                <div class="relative flex-1">
+                    <textarea id="aiPromptInput" rows="2" 
+                        class="w-full rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 p-3 pr-12 text-sm text-slate-800 placeholder-slate-400 transition resize-none"
+                        placeholder="Ví dụ: Thứ 2 họp team ở văn phòng từ 9h đến 11h, thứ 4 tập gym lúc 18h30 tại California, tối thứ 6 đi xem phim lúc 20h, sáng chủ nhật uống cà phê lúc 9h30..."></textarea>
+                    
+                    <!-- Microphone Button inside textarea -->
+                    <button id="btnVoiceInput" onclick="toggleVoiceRecognition()" 
+                        class="absolute right-3 bottom-3 w-9 h-9 rounded-full bg-slate-100 hover:bg-indigo-100 text-slate-600 hover:text-indigo-600 flex items-center justify-center transition shadow-sm"
+                        title="Bấm để nói tiếng Việt">
+                        <i id="micIcon" class="fa-solid fa-microphone"></i>
+                    </button>
+                </div>
+
+                <button id="btnAnalyzeAI" onclick="processNaturalLanguage()" 
+                    class="sm:w-44 py-3 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white font-semibold text-sm shadow-md hover:shadow-lg transition flex items-center justify-center gap-2 shrink-0">
+                    <i class="fa-solid fa-sparkles"></i>
+                    <span>Sắp xếp lịch</span>
+                </button>
+            </div>
+
+            <!-- Voice Status / AI Feedback Bar -->
+            <div id="statusBar" class="hidden mt-3 text-xs rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <i id="statusIcon" class="fa-solid fa-circle-info"></i>
+                    <span id="statusText"></span>
+                </div>
+                <button onclick="hideStatus()" class="text-current opacity-70 hover:opacity-100"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <!-- Conflict Alert Banner -->
+            <div id="conflictBanner" class="hidden mt-3 bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-xl px-3.5 py-2.5 flex items-start gap-2.5">
+                <i class="fa-solid fa-triangle-exclamation text-amber-500 mt-0.5 text-sm"></i>
+                <div class="flex-1">
+                    <p class="font-semibold">Phát hiện trùng lịch trình!</p>
+                    <p id="conflictDetails" class="mt-0.5 text-amber-700"></p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Category Legend & Stats -->
+        <div class="flex flex-wrap items-center justify-between gap-3 px-1">
+            <div class="flex flex-wrap items-center gap-3 text-xs font-medium">
+                <span class="text-slate-500">Phân loại:</span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-100 text-blue-800 border border-blue-200">
+                    <span class="w-2 h-2 rounded-full bg-blue-600"></span> Công việc
+                </span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-purple-100 text-purple-800 border border-purple-200">
+                    <span class="w-2 h-2 rounded-full bg-purple-600"></span> Học tập
+                </span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-200">
+                    <span class="w-2 h-2 rounded-full bg-emerald-600"></span> Sức khỏe
+                </span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 border border-amber-200">
+                    <span class="w-2 h-2 rounded-full bg-amber-600"></span> Giải trí / Cá nhân
+                </span>
+            </div>
+            <div class="text-xs text-slate-500 flex items-center gap-2">
+                <span id="totalEventsCount" class="font-semibold text-slate-700">0 sự kiện</span>
+                <span>•</span>
+                <span>Bấm vào ô trống để thêm, bấm vào thẻ để sửa</span>
+            </div>
+        </div>
+
+        <!-- 7-Day 24-Hour Timetable Grid -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col flex-1">
+            <div class="overflow-x-auto timetable-scroll relative">
+                <div class="min-w-[860px]">
+                    <!-- Table Header (Days of Week) -->
+                    <div class="grid grid-cols-[72px_repeat(7,1fr)] bg-slate-100/80 border-b border-slate-200 sticky top-0 z-20">
+                        <div class="p-3 text-center text-xs font-semibold text-slate-500 border-r border-slate-200 flex items-center justify-center">
+                            Giờ (24h)
+                        </div>
+                        <div id="dayHeadersContainer" class="col-span-7 grid grid-cols-7">
+                            <!-- Rendered by JS -->
+                        </div>
+                    </div>
+
+                    <!-- Timetable Body (Time Slots + Events Overlay) -->
+                    <div id="timetableBody" class="relative grid grid-cols-[72px_repeat(7,1fr)] bg-white select-none">
+                        <!-- Rendered by JS -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Event Edit / Create Modal -->
+    <div id="eventModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-100 transform transition-all">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h3 id="modalTitle" class="text-base font-bold text-slate-900">Chi tiết sự kiện</h3>
+                <button onclick="closeEventModal()" class="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form id="eventForm" onsubmit="saveEventFromModal(event)" class="mt-4 flex flex-col gap-3.5">
+                <input type="hidden" id="editEventId">
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Tên công việc / sự kiện *</label>
+                    <input type="text" id="inputTitle" required placeholder="VD: Họp dự án, Tập gym..." 
+                        class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Ngày trong tuần</label>
+                        <select id="inputDay" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none bg-white">
+                            <option value="0">Thứ 2</option>
+                            <option value="1">Thứ 3</option>
+                            <option value="2">Thứ 4</option>
+                            <option value="3">Thứ 5</option>
+                            <option value="4">Thứ 6</option>
+                            <option value="5">Thứ 7</option>
+                            <option value="6">Chủ Nhật</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Phân loại màu</label>
+                        <select id="inputCategory" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none bg-white">
+                            <option value="work">Công việc (Xanh dương)</option>
+                            <option value="study">Học tập (Tím)</option>
+                            <option value="health">Sức khỏe (Xanh lá)</option>
+                            <option value="personal">Giải trí / Cá nhân (Vàng cam)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Giờ bắt đầu (24h)</label>
+                        <input type="time" id="inputStartTime" required 
+                            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Giờ kết thúc (24h)</label>
+                        <input type="time" id="inputEndTime" required 
+                            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Địa điểm</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-location-dot absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                        <input type="text" id="inputLocation" placeholder="VD: Văn phòng Q1, Online Zoom, Phòng Gym..." 
+                            class="w-full rounded-xl border border-slate-300 pl-8 pr-3 py-2 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none">
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between pt-3 mt-2 border-t border-slate-100">
+                    <button type="button" id="btnDeleteEvent" onclick="deleteCurrentEvent()" 
+                        class="px-3.5 py-2 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 text-xs font-semibold transition hidden">
+                        <i class="fa-regular fa-trash-can mr-1"></i> Xóa sự kiện
+                    </button>
+                    <div class="flex items-center gap-2 ml-auto">
+                        <button type="button" onclick="closeEventModal()" 
+                            class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 text-xs font-semibold transition">
+                            Hủy
+                        </button>
+                        <button type="submit" 
+                            class="px-4 py-2 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 text-xs font-semibold shadow-sm transition">
+                            Lưu thay đổi
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Custom Confirm Clear Modal (No native confirm()) -->
+    <div id="clearConfirmModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-100 text-center">
+            <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-3 text-xl">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <h3 class="text-base font-bold text-slate-900">Xóa toàn bộ lịch trình?</h3>
+            <p class="text-xs text-slate-500 mt-1.5">Tất cả các sự kiện trong tuần sẽ bị xóa vĩnh viễn và không thể hoàn tác.</p>
+            <div class="grid grid-cols-2 gap-2.5 mt-5">
+                <button onclick="closeClearConfirmModal()" class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
+                    Giữ lại
+                </button>
+                <button onclick="executeClearAll()" class="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition">
+                    Xóa toàn bộ
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 bg-slate-900 text-white text-xs font-medium px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5">
+        <i id="toastIcon" class="fa-solid fa-circle-check text-emerald-400"></i>
+        <span id="toastMessage">Thao tác thành công</span>
+    </div>
+
+    <!-- Hidden textarea for safe clipboard copy -->
+    <textarea id="clipboardHelper" class="sr-only" aria-hidden="true"></textarea>
+
+    <script>
+        /**
+         * CẤU HÌNH & TRẠNG THÁI ỨNG DỤNG
+         */
+        const DAYS_OF_WEEK = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ Nhật'];
+        const STORAGE_KEY = 'smart_weekly_timetable_v1';
+        const HOUR_HEIGHT = 56; // Chiều cao mỗi khung 1 giờ (px)
+
+        // Bảng màu theo phân loại
+        const CATEGORY_STYLES = {
+            work: {
+                bg: 'bg-blue-50/95',
+                border: 'border-blue-500',
+                text: 'text-blue-950',
+                subtext: 'text-blue-700',
+                badge: 'bg-blue-100 text-blue-700',
+                label: 'Công việc'
+            },
+            study: {
+                bg: 'bg-purple-50/95',
+                border: 'border-purple-500',
+                text: 'text-purple-950',
+                subtext: 'text-purple-700',
+                badge: 'bg-purple-100 text-purple-700',
+                label: 'Học tập'
+            },
+            health: {
+                bg: 'bg-emerald-50/95',
+                border: 'border-emerald-500',
+                text: 'text-emerald-950',
+                subtext: 'text-emerald-700',
+                badge: 'bg-emerald-100 text-emerald-700',
+                label: 'Sức khỏe'
+            },
+            personal: {
+                bg: 'bg-amber-50/95',
+                border: 'border-amber-500',
+                text: 'text-amber-950',
+                subtext: 'text-amber-700',
+                badge: 'bg-amber-100 text-amber-700',
+                label: 'Giải trí / Cá nhân'
+            }
+        };
+
+        let events = [];
+        let viewMode = 'active'; // 'active' (06:00 - 23:00) hoặc 'full' (00:00 - 23:59)
+        let recognition = null;
+        let isRecording = false;
+
+        /**
+         * KHỞI TẠO KHI TẢI TRANG
+         */
+        window.addEventListener('DOMContentLoaded', () => {
+            initTodayContext();
+            loadEventsFromStorage();
+            initSpeechRecognition();
+            renderTimetable();
+        });
+
+        // Hiển thị thông tin ngày hôm nay để AI & người dùng dễ đối chiếu ("hôm nay", "ngày mai")
+        function initTodayContext() {
+            const now = new Date();
+            const jsDay = now.getDay(); // 0 = CN, 1 = T2 ... 6 = T7
+            const mappedDayIndex = jsDay === 0 ? 6 : jsDay - 1;
+            const dateStr = now.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+            document.getElementById('todayContextBadge').textContent = `Hôm nay: ${DAYS_OF_WEEK[mappedDayIndex]} (${dateStr})`;
+        }
+
+        // Tải dữ liệu từ localStorage hoặc khởi tạo dữ liệu mẫu ban đầu nếu trống
+        function loadEventsFromStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    events = JSON.parse(raw);
+                } else {
+                    // Dữ liệu mẫu mặc định lần đầu mở ứng dụng để giao diện trực quan ngay lập tức
+                    events = [
+                        {
+                            id: 'sample-1',
+                            title: 'Họp giao ban đầu tuần',
+                            dayIndex: 0,
+                            startTime: '09:00',
+                            endTime: '10:30',
+                            location: 'Phòng họp A / Zoom',
+                            category: 'work'
+                        },
+                        {
+                            id: 'sample-2',
+                            title: 'Tập Gym & Cardio',
+                            dayIndex: 2,
+                            startTime: '18:00',
+                            endTime: '19:30',
+                            location: 'California Fitness',
+                            category: 'health'
+                        },
+                        {
+                            id: 'sample-3',
+                            title: 'Học tiếng Anh giao tiếp',
+                            dayIndex: 4,
+                            startTime: '19:30',
+                            endTime: '21:00',
+                            location: 'Online Google Meet',
+                            category: 'study'
+                        },
+                        {
+                            id: 'sample-4',
+                            title: 'Cà phê cuối tuần với bạn',
+                            dayIndex: 6,
+                            startTime: '09:30',
+                            endTime: '11:30',
+                            location: 'The Coffee House',
+                            category: 'personal'
+                        }
+                    ];
+                    saveEventsToStorage();
+                }
+            } catch (e) {
+                console.error('Lỗi đọc localStorage:', e);
+                events = [];
+            }
+        }
+
+        function saveEventsToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
+            } catch (e) {
+                console.error('Lỗi lưu localStorage:', e);
+            }
+        }
+
+        /**
+         * NHẬP LIỆU GIỌNG NÓI TIẾNG VIỆT (WEB SPEECH API)
+         */
+        function initSpeechRecognition() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                const btn = document.getElementById('btnVoiceInput');
+                btn.title = 'Trình duyệt của bạn không hỗ trợ nhận diện giọng nói';
+                btn.classList.add('opacity-50', 'cursor-not-allowed');
+                return;
+            }
+
+            recognition = new SpeechRecognition();
+            recognition.lang = 'vi-VN';
+            recognition.continuous = false;
+            recognition.interimResults = true;
+
+            const promptInput = document.getElementById('aiPromptInput');
+            let baseText = '';
+
+            recognition.onstart = () => {
+                isRecording = true;
+                baseText = promptInput.value.trim();
+                const btn = document.getElementById('btnVoiceInput');
+                const icon = document.getElementById('micIcon');
+                btn.classList.remove('bg-slate-100', 'text-slate-600');
+                btn.classList.add('bg-rose-500', 'text-white', 'recording-pulse');
+                icon.className = 'fa-solid fa-stop';
+                showStatus('Đang lắng nghe giọng nói tiếng Việt... Hãy nói lịch trình của bạn.', 'recording');
+            };
+
+            recognition.onresult = (event) => {
+                let interimTranscript = '';
+                let finalTranscript = '';
+
+                for (let i = event.resultIndex; i < event.results.length; ++i) {
+                    if (event.results[i].isFinal) {
+                        finalTranscript += event.results[i][0].transcript;
+                    } else {
+                        interimTranscript += event.results[i][0].transcript;
+                    }
+                }
+
+                const spoken = (finalTranscript || interimTranscript).trim();
+                if (spoken) {
+                    promptInput.value = baseText ? `${baseText}, ${spoken}` : spoken;
+                }
+            };
+
+            recognition.onerror = (event) => {
+                stopVoiceUI();
+                if (event.error === 'not-allowed') {
+                    showStatus('Vui lòng cấp quyền truy cập Micro trên trình duyệt để sử dụng giọng nói.', 'error');
+                } else {
+                    showStatus('Không nhận diện được giọng nói rõ ràng. Bạn có thể thử lại hoặc nhập văn bản.', 'error');
+                }
+            };
+
+            recognition.onend = () => {
+                stopVoiceUI();
+                if (promptInput.value.trim()) {
+                    showStatus('Đã ghi nhận giọng nói! Bấm "Sắp xếp lịch" để AI tạo thời khóa biểu.', 'success');
+                }
+            };
+        }
+
+        function toggleVoiceRecognition() {
+            if (!recognition) {
+                showToast('Trình duyệt không hỗ trợ ghi âm giọng nói', 'error');
+                return;
+            }
+            if (isRecording) {
+                recognition.stop();
+            } else {
+                try {
+                    recognition.start();
+                } catch (e) {
+                    console.error(e);
+                }
+            }
+        }
+
+        function stopVoiceUI() {
+            isRecording = false;
+            const btn = document.getElementById('btnVoiceInput');
+            const icon = document.getElementById('micIcon');
+            btn.classList.add('bg-slate-100', 'text-slate-600');
+            btn.classList.remove('bg-rose-500', 'text-white', 'recording-pulse');
+            icon.className = 'fa-solid fa-microphone';
+        }
+
+        function fillSamplePrompt() {
+            const samples = [
+                "Thứ 2 họp chiến lược ở công ty từ 9h đến 11h30, chiều thứ 3 đi khám nha khoa lúc 15h ở Quận 1, thứ 4 và thứ 6 tập gym từ 18h đến 19h30 tại California, tối thứ 5 học tiếng Anh online lúc 20h, sáng chủ nhật đi cà phê với bạn thân lúc 9h30 ở Highland.",
+                "Sáng mai 8h họp team qua Zoom trong 1 tiếng rưỡi, chiều thứ 5 đi bơi lúc 17h ở hồ bơi Lam Sơn, tối thứ 7 đi xem phim CGV lúc 20h30, chủ nhật dọn dẹp nhà cửa từ 10h đến 12h."
+            ];
+            const randomSample = samples[Math.floor(Math.random() * samples.length)];
+            document.getElementById('aiPromptInput').value = randomSample;
+            showStatus('Đã điền câu mẫu. Hãy bấm nút "Sắp xếp lịch" bên cạnh để xem AI phân tích!', 'info');
+        }
+
+        /**
+         * TÍCH HỢP GEMINI API PHÂN TÍCH NGÔN NGỮ TỰ NHIÊN
+         */
+        async function processNaturalLanguage() {
+            const inputEl = document.getElementById('aiPromptInput');
+            const userText = inputEl.value.trim();
+
+            if (!userText) {
+                showStatus('Vui lòng nhập nội dung lịch trình hoặc bấm nút Micro để nói.', 'error');
+                inputEl.focus();
+                return;
+            }
+
+            const btnAnalyze = document.getElementById('btnAnalyzeAI');
+            const originalBtnHtml = btnAnalyze.innerHTML;
+            btnAnalyze.disabled = true;
+            btnAnalyze.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>Đang phân tích...</span>`;
+            showStatus('AI đang đọc hiểu thời gian, địa điểm và tự động sắp xếp vào khung 24h...', 'loading');
+
+            // Xác định ngữ cảnh thứ hôm nay để AI hiểu các từ như "hôm nay", "ngày mai", "cuối tuần"
+            const now = new Date();
+            const jsDay = now.getDay();
+            const todayIndex = jsDay === 0 ? 6 : jsDay - 1;
+            const todayName = DAYS_OF_WEEK[todayIndex];
+
+            const systemPrompt = `Bạn là trợ lý AI chuyên lập thời khóa biểu 7 ngày (Thứ 2 đến Chủ Nhật) theo định dạng 24 giờ.
+Hôm nay là ${todayName} (dayIndex = ${todayIndex}).
+Quy ước chỉ số ngày (dayIndex):
+0 = Thứ 2, 1 = Thứ 3, 2 = Thứ 4, 3 = Thứ 5, 4 = Thứ 6, 5 = Thứ 7, 6 = Chủ Nhật.
+
+Nhiệm vụ: Trích xuất tất cả các sự kiện từ văn bản tiếng Việt của người dùng thành danh sách JSON có cấu trúc.
+Quy tắc suy luận thông minh:
+1. Nếu người dùng nói "hôm nay", dùng dayIndex = ${todayIndex}. Nếu nói "ngày mai", dùng ${(todayIndex + 1) % 7}. Nếu nói "cuối tuần", ưu tiên Thứ 7 (5) hoặc Chủ Nhật (6). Nếu nói "thứ 2, 4, 6", tách thành 3 sự kiện riêng biệt cho từng ngày.
+2. Chuyển đổi tất cả thời gian sang định dạng 24 giờ chuẩn "HH:MM" (ví dụ: "9h sáng" -> "09:00", "2h chiều" -> "14:00", "6h30 tối" -> "18:30", "12h trưa" -> "12:00").
+3. Nếu không nêu rõ giờ kết thúc, tự động cộng thêm 1 tiếng (60 phút) từ giờ bắt đầu (hoặc 1 tiếng 30 phút cho họp/xem phim/tập gym). Đảm bảo endTime luôn lớn hơn startTime và không vượt quá "23:59".
+4. Nếu không nêu giờ cụ thể nhưng có buổi: sáng -> "09:00"-"10:00", trưa -> "12:00"-"13:00", chiều -> "15:00"-"16:00", tối -> "19:30"-"20:30".
+5. Phân loại category chính xác vào 1 trong 4 giá trị: "work" (công việc, họp, gặp khách), "study" (học, ôn thi, khóa học), "health" (gym, thể thao, khám bệnh, chạy bộ), "personal" (cà phê, ăn uống, xem phim, dọn nhà, gia đình).
+6. Địa điểm (location): trích xuất địa điểm nếu có, nếu không có thì để chuỗi rỗng "".`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userText }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "ARRAY",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                title: { type: "STRING", description: "Tên ngắn gọn, rõ ràng của sự kiện" },
+                                dayIndex: { type: "INTEGER", description: "Số nguyên từ 0 (Thứ 2) đến 6 (Chủ Nhật)" },
+                                startTime: { type: "STRING", description: "Giờ bắt đầu định dạng 24h HH:MM" },
+                                endTime: { type: "STRING", description: "Giờ kết thúc định dạng 24h HH:MM" },
+                                location: { type: "STRING", description: "Địa điểm diễn ra sự kiện (hoặc chuỗi rỗng)" },
+                                category: { type: "STRING", enum: ["work", "study", "health", "personal"] }
+                            },
+                            required: ["title", "dayIndex", "startTime", "endTime", "location", "category"]
+                        }
+                    }
+                }
+            };
+
+            try {
+                const parsedEvents = await callGeminiWithRetry(payload);
+
+                if (!Array.isArray(parsedEvents) || parsedEvents.length === 0) {
+                    showStatus('AI chưa tìm thấy lịch trình cụ thể nào. Hãy thử ghi rõ thứ và giờ hơn nhé!', 'error');
+                } else {
+                    let addedCount = 0;
+                    parsedEvents.forEach(item => {
+                        const validDay = Math.min(6, Math.max(0, parseInt(item.dayIndex) || 0));
+                        const start = normalizeTimeStr(item.startTime);
+                        let end = normalizeTimeStr(item.endTime);
+
+                        // Đảm bảo giờ kết thúc > giờ bắt đầu
+                        if (timeToMinutes(end) <= timeToMinutes(start)) {
+                            end = minutesToTime(Math.min(23 * 60 + 59, timeToMinutes(start) + 60));
+                        }
+
+                        events.push({
+                            id: 'evt-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7),
+                            title: item.title || 'Sự kiện mới',
+                            dayIndex: validDay,
+                            startTime: start,
+                            endTime: end,
+                            location: item.location || '',
+                            category: CATEGORY_STYLES[item.category] ? item.category : 'work'
+                        });
+                        addedCount++;
+                    });
+
+                    saveEventsToStorage();
+                    renderTimetable();
+                    inputEl.value = '';
+                    showStatus(`Tuyệt vời! AI đã tự động sắp xếp ${addedCount} sự kiện vào thời khóa biểu của bạn.`, 'success');
+                    showToast(`Đã thêm ${addedCount} sự kiện vào lịch!`);
+                }
+            } catch (error) {
+                console.error('Lỗi gọi Gemini API:', error);
+                showStatus('Có lỗi kết nối AI. Vui lòng thử lại sau giây lát.', 'error');
+            } finally {
+                btnAnalyze.disabled = false;
+                btnAnalyze.innerHTML = originalBtnHtml;
+            }
+        }
+
+        // Gọi Gemini API với cơ chế Exponential Backoff
+        async function callGeminiWithRetry(payload, maxRetries = 3) {
+            const apiKey = "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+
+                    const result = await response.json();
+                    const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                    if (!text) throw new Error('Empty AI response');
+
+                    return JSON.parse(text);
+                } catch (err) {
+                    if (attempt === maxRetries) throw err;
+                    const delay = Math.pow(2, attempt) * 1000;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+            }
+        }
+
+        /**
+         * HIỂN THỊ THỜI KHÓA BIỂU 7 NGÀY & KHUNG 24 GIỜ
+         */
+        function setViewMode(mode) {
+            viewMode = mode;
+            const btnActive = document.getElementById('btnViewActive');
+            const btnFull = document.getElementById('btnViewFull');
+
+            if (mode === 'active') {
+                btnActive.className = 'px-2.5 py-1.5 rounded-lg bg-white text-indigo-600 shadow-sm transition';
+                btnFull.className = 'px-2.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition';
+            } else {
+                btnFull.className = 'px-2.5 py-1.5 rounded-lg bg-white text-indigo-600 shadow-sm transition';
+                btnActive.className = 'px-2.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition';
+            }
+            renderTimetable();
+        }
+
+        function renderTimetable() {
+            const startHour = viewMode === 'active' ? 6 : 0;
+            const endHour = 24; // Hiển thị đến hết 23:59
+            const totalHours = endHour - startHour;
+            const totalHeight = totalHours * HOUR_HEIGHT;
+
+            // 1. Render Header 7 ngày
+            const dayHeadersContainer = document.getElementById('dayHeadersContainer');
+            const now = new Date();
+            const todayIndex = now.getDay() === 0 ? 6 : now.getDay() - 1;
+
+            dayHeadersContainer.innerHTML = DAYS_OF_WEEK.map((dayName, idx) => {
+                const isToday = idx === todayIndex;
+                const dayEventsCount = events.filter(e => e.dayIndex === idx).length;
+                return `
+                    <div class="p-2.5 text-center border-r border-slate-200 last:border-r-0 ${isToday ? 'bg-indigo-50/70' : ''}">
+                        <div class="flex items-center justify-center gap-1.5">
+                            <span class="text-xs sm:text-sm font-bold ${isToday ? 'text-indigo-700' : 'text-slate-800'}">${dayName}</span>
+                            ${isToday ? '<span class="w-2 h-2 rounded-full bg-indigo-600" title="Hôm nay"></span>' : ''}
+                        </div>
+                        <div class="text-[11px] text-slate-400 mt-0.5">${dayEventsCount > 0 ? `${dayEventsCount} lịch` : 'Trống'}</div>
+                    </div>
+                `;
+            }).join('');
+
+            // 2. Phát hiện trùng lịch (Conflicts)
+            const conflicts = detectConflicts();
+            updateConflictBanner(conflicts);
+
+            // 3. Render Trục Giờ bên trái & 7 Cột Lưới
+            const timetableBody = document.getElementById('timetableBody');
+            let html = '';
+
+            // Cột trục giờ 24h
+            html += `<div class="border-r border-slate-200 bg-slate-50/60" style="height: ${totalHeight}px;">`;
+            for (let h = startHour; h < endHour; h++) {
+                const hourLabel = String(h).padStart(2, '0') + ':00';
+                html += `
+                    <div class="border-b border-slate-200/80 text-[11px] font-medium text-slate-500 flex items-start justify-center pt-1.5" style="height: ${HOUR_HEIGHT}px;">
+                        ${hourLabel}
+                    </div>
+                `;
+            }
+            html += `</div>`;
+
+            // 7 Cột ngày trong tuần
+            for (let dayIdx = 0; dayIdx < 7; dayIdx++) {
+                const isToday = dayIdx === todayIndex;
+                html += `<div class="relative border-r border-slate-200 last:border-r-0 ${isToday ? 'bg-indigo-50/15' : ''}" style="height: ${totalHeight}px;">`;
+
+                // Các ô giờ nền (click để thêm nhanh sự kiện vào đúng thứ và giờ đó)
+                for (let h = startHour; h < endHour; h++) {
+                    const slotTime = String(h).padStart(2, '0') + ':00';
+                    html += `
+                        <div onclick="openQuickAdd(${dayIdx}, '${slotTime}')" 
+                             class="border-b border-slate-100 hover:bg-indigo-50/40 transition cursor-pointer group relative" 
+                             style="height: ${HOUR_HEIGHT}px;"
+                             title="Bấm để thêm lịch vào ${DAYS_OF_WEEK[dayIdx]} lúc ${slotTime}">
+                            <span class="opacity-0 group-hover:opacity-100 absolute inset-0 flex items-center justify-center text-[11px] text-indigo-500 font-medium pointer-events-none">
+                                + ${slotTime}
+                            </span>
+                        </div>
+                    `;
+                }
+
+                // Render các khối sự kiện của ngày này
+                const dayEvents = events
+                    .filter(e => e.dayIndex === dayIdx)
+                    .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
+
+                // Tính toán vị trí ngang nếu có sự kiện trùng giờ trong cùng một ngày
+                const layoutEvents = computeDayEventsLayout(dayEvents);
+
+                layoutEvents.forEach(item => {
+                    const ev = item.event;
+                    const startMins = timeToMinutes(ev.startTime);
+                    const endMins = timeToMinutes(ev.endTime);
+                    const viewStartMins = startHour * 60;
+                    const viewEndMins = endHour * 60;
+
+                    // Bỏ qua nếu sự kiện nằm hoàn toàn ngoài khung nhìn hiện tại (ví dụ 2h sáng khi đang xem 06:00-23:00)
+                    if (endMins <= viewStartMins || startMins >= viewEndMins) return;
+
+                    const clampedStart = Math.max(startMins, viewStartMins);
+                    const clampedEnd = Math.min(endMins, viewEndMins);
+
+                    const topPx = ((clampedStart - viewStartMins) / 60) * HOUR_HEIGHT;
+                    const heightPx = Math.max(26, ((clampedEnd - clampedStart) / 60) * HOUR_HEIGHT - 2);
+
+                    const style = CATEGORY_STYLES[ev.category] || CATEGORY_STYLES.work;
+                    const isConflict = conflicts.conflictIds.has(ev.id);
+
+                    const widthPercent = 100 / item.totalCols;
+                    const leftPercent = item.colIndex * widthPercent;
+
+                    html += `
+                        <div onclick="event.stopPropagation(); openEditEvent('${ev.id}')"
+                             style="top: ${topPx}px; height: ${heightPx}px; left: calc(${leftPercent}% + 2px); width: calc(${widthPercent}% - 4px);"
+                             class="absolute rounded-xl border-l-4 ${isConflict ? 'border-rose-500 ring-2 ring-rose-300' : style.border} ${style.bg} p-1.5 sm:p-2 shadow-xs hover:shadow-md transition cursor-pointer overflow-hidden flex flex-col justify-between z-10 group">
+                            
+                            <div>
+                                <div class="flex items-start justify-between gap-1">
+                                    <p class="text-[11px] sm:text-xs font-bold ${style.text} leading-tight line-clamp-2">
+                                        ${isConflict ? '<i class="fa-solid fa-circle-exclamation text-rose-600 mr-1" title="Trùng giờ!"></i>' : ''}${escapeHtml(ev.title)}
+                                    </p>
+                                </div>
+                                <p class="text-[10px] font-semibold ${style.subtext} mt-0.5 tabular-nums">
+                                    ${ev.startTime} - ${ev.endTime}
+                                </p>
+                            </div>
+
+                            ${ev.location && heightPx >= 48 ? `
+                                <p class="text-[10px] ${style.subtext} truncate flex items-center gap-1 mt-0.5 opacity-90">
+                                    <i class="fa-solid fa-location-dot text-[9px] shrink-0"></i>
+                                    <span class="truncate">${escapeHtml(ev.location)}</span>
+                                </p>
+                            ` : ''}
+                        </div>
+                    `;
+                });
+
+                html += `</div>`;
+            }
+
+            timetableBody.innerHTML = html;
+            document.getElementById('totalEventsCount').textContent = `${events.length} sự kiện`;
+        }
+
+        // Thuật toán chia cột khi có sự kiện trùng giờ để không bị đè khuất chữ
+        function computeDayEventsLayout(dayEvents) {
+            const result = [];
+            let clusters = [];
+
+            dayEvents.forEach(ev => {
+                const start = timeToMinutes(ev.startTime);
+                const end = timeToMinutes(ev.endTime);
+                let placed = false;
+
+                for (let cluster of clusters) {
+                    if (start < cluster.maxEnd) {
+                        cluster.events.push(ev);
+                        cluster.maxEnd = Math.max(cluster.maxEnd, end);
+                        placed = true;
+                        break;
+                    }
+                }
+                if (!placed) {
+                    clusters.push({ events: [ev], maxEnd: end });
+                }
+            });
+
+            clusters.forEach(cluster => {
+                const cols = [];
+                cluster.events.forEach(ev => {
+                    const start = timeToMinutes(ev.startTime);
+                    let colIdx = cols.findIndex(colEnd => colEnd <= start);
+                    if (colIdx === -1) {
+                        colIdx = cols.length;
+                        cols.push(timeToMinutes(ev.endTime));
+                    } else {
+                        cols[colIdx] = timeToMinutes(ev.endTime);
+                    }
+                    result.push({ event: ev, colIndex: colIdx, totalCols: 0 });
+                });
+                const totalCols = cols.length;
+                result.slice(-cluster.events.length).forEach(r => r.totalCols = totalCols);
+            });
+
+            return result;
+        }
+
+        // Kiểm tra trùng lịch trong cùng ngày
+        function detectConflicts() {
+            const conflictIds = new Set();
+            const messages = [];
+
+            for (let day = 0; day < 7; day++) {
+                const dayEvts = events.filter(e => e.dayIndex === day);
+                for (let i = 0; i < dayEvts.length; i++) {
+                    for (let j = i + 1; j < dayEvts.length; j++) {
+                        const a = dayEvts[i];
+                        const b = dayEvts[j];
+                        const aStart = timeToMinutes(a.startTime);
+                        const aEnd = timeToMinutes(a.endTime);
+                        const bStart = timeToMinutes(b.startTime);
+                        const bEnd = timeToMinutes(b.endTime);
+
+                        if (aStart < bEnd && bStart < aEnd) {
+                            conflictIds.add(a.id);
+                            conflictIds.add(b.id);
+                            messages.push(`${DAYS_OF_WEEK[day]}: "${a.title}" (${a.startTime}-${a.endTime}) trùng với "${b.title}" (${b.startTime}-${b.endTime})`);
+                        }
+                    }
+                }
+            }
+            return { conflictIds, messages };
+        }
+
+        function updateConflictBanner(conflicts) {
+            const banner = document.getElementById('conflictBanner');
+            const details = document.getElementById('conflictDetails');
+            if (conflicts.messages.length > 0) {
+                banner.classList.remove('hidden');
+                details.textContent = conflicts.messages.slice(0, 2).join(' • ') + (conflicts.messages.length > 2 ? ` (và ${conflicts.messages.length - 2} trùng lặp khác)` : '');
+            } else {
+                banner.classList.add('hidden');
+            }
+        }
+
+        /**
+         * MODAL THÊM / CHỈNH SỬA SỰ KIỆN
+         */
+        function openEventModal() {
+            document.getElementById('modalTitle').textContent = 'Thêm sự kiện mới';
+            document.getElementById('editEventId').value = '';
+            document.getElementById('inputTitle').value = '';
+            document.getElementById('inputDay').value = '0';
+            document.getElementById('inputCategory').value = 'work';
+            document.getElementById('inputStartTime').value = '09:00';
+            document.getElementById('inputEndTime').value = '10:00';
+            document.getElementById('inputLocation').value = '';
+            document.getElementById('btnDeleteEvent').classList.add('hidden');
+
+            const modal = document.getElementById('eventModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            document.getElementById('inputTitle').focus();
+        }
+
+        function openQuickAdd(dayIndex, startTime) {
+            openEventModal();
+            document.getElementById('inputDay').value = String(dayIndex);
+            document.getElementById('inputStartTime').value = startTime;
+            const endMins = Math.min(23 * 60 + 59, timeToMinutes(startTime) + 60);
+            document.getElementById('inputEndTime').value = minutesToTime(endMins);
+        }
+
+        function openEditEvent(eventId) {
+            const ev = events.find(e => e.id === eventId);
+            if (!ev) return;
+
+            document.getElementById('modalTitle').textContent = 'Chỉnh sửa sự kiện';
+            document.getElementById('editEventId').value = ev.id;
+            document.getElementById('inputTitle').value = ev.title;
+            document.getElementById('inputDay').value = String(ev.dayIndex);
+            document.getElementById('inputCategory').value = ev.category;
+            document.getElementById('inputStartTime').value = ev.startTime;
+            document.getElementById('inputEndTime').value = ev.endTime;
+            document.getElementById('inputLocation').value = ev.location || '';
+            document.getElementById('btnDeleteEvent').classList.remove('hidden');
+
+            const modal = document.getElementById('eventModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeEventModal() {
+            const modal = document.getElementById('eventModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function saveEventFromModal(e) {
+            e.preventDefault();
+            const id = document.getElementById('editEventId').value;
+            const title = document.getElementById('inputTitle').value.trim();
+            const dayIndex = parseInt(document.getElementById('inputDay').value);
+            const category = document.getElementById('inputCategory').value;
+            const startTime = document.getElementById('inputStartTime').value;
+            let endTime = document.getElementById('inputEndTime').value;
+            const location = document.getElementById('inputLocation').value.trim();
+
+            if (!title || !startTime || !endTime) return;
+
+            if (timeToMinutes(endTime) <= timeToMinutes(startTime)) {
+                showToast('Giờ kết thúc phải sau giờ bắt đầu!', 'error');
+                return;
+            }
+
+            if (id) {
+                const idx = events.findIndex(item => item.id === id);
+                if (idx !== -1) {
+                    events[idx] = { ...events[idx], title, dayIndex, category, startTime, endTime, location };
+                }
+                showToast('Đã cập nhật sự kiện');
+            } else {
+                events.push({
+                    id: 'evt-' + Date.now(),
+                    title,
+                    dayIndex,
+                    category,
+                    startTime,
+                    endTime,
+                    location
+                });
+                showToast('Đã thêm sự kiện mới');
+            }
+
+            saveEventsToStorage();
+            renderTimetable();
+            closeEventModal();
+        }
+
+        function deleteCurrentEvent() {
+            const id = document.getElementById('editEventId').value;
+            if (!id) return;
+            events = events.filter(e => e.id !== id);
+            saveEventsToStorage();
+            renderTimetable();
+            closeEventModal();
+            showToast('Đã xóa sự kiện');
+        }
+
+        /**
+         * TIỆN ÍCH: XÓA TẤT CẢ & XUẤT LỊCH TRÌNH
+         */
+        function confirmClearAll() {
+            if (events.length === 0) {
+                showToast('Thời khóa biểu hiện đang trống');
+                return;
+            }
+            const modal = document.getElementById('clearConfirmModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeClearConfirmModal() {
+            const modal = document.getElementById('clearConfirmModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function executeClearAll() {
+            events = [];
+            saveEventsToStorage();
+            renderTimetable();
+            closeClearConfirmModal();
+            showToast('Đã xóa toàn bộ lịch trình');
+        }
+
+        function copyScheduleSummary() {
+            if (events.length === 0) {
+                showToast('Chưa có lịch trình nào để xuất', 'error');
+                return;
+            }
+
+            let summary = '📅 THỜI KHÓA BIỂU 7 NGÀY (KHUNG 24H)\n====================================\n';
+            for (let d = 0; d < 7; d++) {
+                const dayEvts = events
+                    .filter(e => e.dayIndex === d)
+                    .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
+
+                if (dayEvts.length > 0) {
+                    summary += `\n🔹 ${DAYS_OF_WEEK[d].toUpperCase()}:\n`;
+                    dayEvts.forEach(ev => {
+                        const locStr = ev.location ? ` (📍 ${ev.location})` : '';
+                        summary += `  • ${ev.startTime} - ${ev.endTime}: ${ev.title}${locStr}\n`;
+                    });
+                }
+            }
+
+            // Sử dụng document.execCommand('copy') để tương thích tốt trong môi trường iframe
+            const helper = document.getElementById('clipboardHelper');
+            helper.value = summary;
+            helper.select();
+            try {
+                document.execCommand('copy');
+                showToast('Đã sao chép toàn bộ lịch trình vào bộ nhớ tạm!');
+            } catch (err) {
+                showToast('Không thể sao chép tự động', 'error');
+            }
+        }
+
+        /**
+         * HÀM HỖ TRỢ XỬ LÝ THỜI GIAN & UI
+         */
+        function timeToMinutes(timeStr) {
+            const [h, m] = timeStr.split(':').map(Number);
+            return (h || 0) * 60 + (m || 0);
+        }
+
+        function minutesToTime(totalMins) {
+            const h = Math.floor(totalMins / 60);
+            const m = totalMins % 60;
+            return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+        }
+
+        function normalizeTimeStr(str) {
+            if (!str || !str.includes(':')) return '09:00';
+            const [h, m] = str.split(':');
+            const hh = Math.min(23, Math.max(0, parseInt(h) || 0));
+            const mm = Math.min(59, Math.max(0, parseInt(m) || 0));
+            return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function showStatus(message, type = 'info') {
+            const bar = document.getElementById('statusBar');
+            const icon = document.getElementById('statusIcon');
+            const text = document.getElementById('statusText');
+
+            bar.classList.remove('hidden', 'bg-indigo-50', 'text-indigo-700', 'bg-rose-50', 'text-rose-700', 'bg-emerald-50', 'text-emerald-700', 'bg-amber-50', 'text-amber-700');
+
+            if (type === 'error') {
+                bar.classList.add('bg-rose-50', 'text-rose-700');
+                icon.className = 'fa-solid fa-circle-exclamation';
+            } else if (type === 'success') {
+                bar.classList.add('bg-emerald-50', 'text-emerald-700');
+                icon.className = 'fa-solid fa-circle-check';
+            } else if (type === 'recording') {
+                bar.classList.add('bg-rose-50', 'text-rose-700');
+                icon.className = 'fa-solid fa-microphone-lines fa-fade';
+            } else if (type === 'loading') {
+                bar.classList.add('bg-indigo-50', 'text-indigo-700');
+                icon.className = 'fa-solid fa-wand-magic-sparkles fa-bounce';
+            } else {
+                bar.classList.add('bg-indigo-50', 'text-indigo-700');
+                icon.className = 'fa-solid fa-circle-info';
+            }
+
+            text.textContent = message;
+        }
+
+        function hideStatus() {
+            document.getElementById('statusBar').classList.add('hidden');
+        }
+
+        let toastTimeout;
+        function showToast(msg, type = 'success') {
+            const toast = document.getElementById('toast');
+            const toastIcon = document.getElementById('toastIcon');
+            const toastMessage = document.getElementById('toastMessage');
+
+            toastMessage.textContent = msg;
+            toastIcon.className = type === 'error'
+                ? 'fa-solid fa-circle-exclamation text-rose-400'
+                : 'fa-solid fa-circle-check text-emerald-400';
+
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
